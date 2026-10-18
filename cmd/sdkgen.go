@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"github.com/apioo/sdkgen-cli/sdk"
 	"io"
 	"log"
 	"net/http"
@@ -13,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/apioo/sdkgen-cli/sdk"
 )
 
 func Resolve(name string, version string) json.RawMessage {
@@ -83,10 +84,15 @@ func Resolve(name string, version string) json.RawMessage {
 func Generate(client *sdk.Client, generatorType string, schema json.RawMessage, outputDir string, namespace string, baseUrl string, mapping map[string]string, remove bool) {
 	stat, err := os.Stat(outputDir)
 	if err != nil {
-		log.Fatal("Provided output directory does not exist")
-	}
-
-	if !stat.IsDir() {
+		if os.IsNotExist(err) {
+			err = os.MkdirAll(outputDir, 0755)
+			if err != nil {
+				log.Fatal(err)
+			}
+		} else {
+			log.Fatal(err)
+		}
+	} else if !stat.IsDir() {
 		log.Fatal("Provided output directory is not a directory")
 	}
 
