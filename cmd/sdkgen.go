@@ -112,18 +112,50 @@ func Generate(client *sdk.Client, generatorType string, schema json.RawMessage, 
 	response := tryToGenerate(client, generatorType, payload, namespace, base64Config, baseUrl, 0)
 
 	if response.Chunks != nil {
-		if remove {
-			deleteAllFilesInFolder(outputDir)
+		writeFiles(outputDir, response, remove)
+	} else if response.Output != "" {
+		err := os.WriteFile(filepath.Join(outputDir, "output"), []byte(response.Output), 0644)
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
+}
+
+// writeFiles writes all generated files to the output folder, scaffold files contain the code of the user, so they are
+// only written if they do not exist yet
+func writeFiles(outputDir string, response sdk.GeneratorResponse, remove bool) {
+	var scaffold = make(map[string]bool)
+	for _, file := range response.Scaffold {
+		scaffold[file] = true
+	}
+
+	if remove {
+		deleteAllFilesInFolder(outputDir, scaffold)
+	}
+
+	for file, code := range response.Chunks {
+		var localPath = filepath.FromSlash(file)
+		if !filepath.IsLocal(localPath) {
+			log.Fatal("Received a file outside of the output directory: " + file)
 		}
 
-		for file, code := range response.Chunks {
-			err := os.WriteFile(filepath.Join(outputDir, file), []byte(code), 0644)
-			if err != nil {
+		var target = filepath.Join(outputDir, localPath)
+		if scaffold[file] {
+			_, err := os.Stat(target)
+			if err == nil {
+				continue
+			}
+			if !os.IsNotExist(err) {
 				log.Fatal(err)
 			}
 		}
-	} else if response.Output != "" {
-		err := os.WriteFile(filepath.Join(outputDir, "output"), []byte(response.Output), 0644)
+
+		err := os.MkdirAll(filepath.Dir(target), 0755)
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		err = os.WriteFile(target, []byte(code), 0644)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -159,11 +191,13 @@ func readFile(path string) ([]byte, error) {
 	return byteValue, nil
 }
 
-func deleteAllFilesInFolder(path string) {
+func deleteAllFilesInFolder(path string, keep map[string]bool) {
 	dir, err := os.Open(path)
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	defer dir.Close()
 
 	files, err := dir.ReadDir(0)
 	if err != nil {
@@ -176,6 +210,10 @@ func deleteAllFilesInFolder(path string) {
 		}
 
 		if strings.HasPrefix(file.Name(), ".") {
+			continue
+		}
+
+		if keep[file.Name()] {
 			continue
 		}
 

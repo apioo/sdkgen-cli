@@ -4,6 +4,7 @@
 package sdk
 
 type GeneratorResponse struct {
-	Chunks map[string]string `json:"chunks"`
-	Output string            `json:"output"`
+	Chunks   map[string]string `json:"chunks"`
+	Scaffold []string          `json:"scaffold"`
+	Output   string            `json:"output"`
 }
